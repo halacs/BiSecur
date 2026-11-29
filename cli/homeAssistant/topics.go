@@ -5,6 +5,10 @@ import (
 	"fmt"
 )
 
+const (
+	HomeAssistantStatusTopic = "homeassistant/status"
+)
+
 func (ha *HomeAssistanceMqttClient) getPositionTopicName(devicePort byte) string {
 	return fmt.Sprintf("%s/%d/position", ha.mqttBaseTopic, devicePort)
 }

@@ -92,6 +92,7 @@ func (ha *HomeAssistanceMqttClient) forceReLogin() error {
 		ha.token, err = bisecur.Login(ha.localMac, ha.deviceMac, ha.host, ha.port, ha.deviceUsername, ha.devicePassword)
 		if err == nil {
 			ha.lastLoginTime = time.Now() // note when token was received
+			ha.RecordGatewaySuccess()
 			return nil
 		}
 		ha.log.Warnf("login attempt %d/%d failed: %v", attempt, maxAttempts, err)
@@ -100,6 +101,7 @@ func (ha *HomeAssistanceMqttClient) forceReLogin() error {
 		}
 	}
 
+	ha.RecordGatewayError(err)
 	return fmt.Errorf("login failed after %d attempts. %v", maxAttempts, err)
 }
 
@@ -118,8 +120,10 @@ func (ha *HomeAssistanceMqttClient) setStateBisecurMultiCall(count int, devicePo
 			return bisecur.SetState(ha.localMac, ha.deviceMac, ha.host, ha.port, devicePort, ha.token)
 		})
 		if err != nil {
+			ha.RecordGatewayError(err)
 			return fmt.Errorf("failed to set door state. %v", err)
 		}
+		ha.RecordGatewaySuccess()
 
 		if i < count-1 {
 			ha.log.Debugf("Waiting for %d ms before the next call...", delayDuration)

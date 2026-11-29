@@ -8,9 +8,11 @@ import (
 	"halsecur/cli"
 	"halsecur/cli/utils"
 	"log"
+	"net/http"
 	"os"
 	"regexp"
 	"strconv"
+	"sync"
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -49,11 +51,18 @@ type HomeAssistanceMqttClient struct {
 	mqttClient             mqtt.Client
 	requestFastUpdate      time.Time
 	doorStatusSupported    bool
+	healthServerAddr       string
+	startTime              time.Time
+	httpServer             *http.Server
+	healthMu               sync.RWMutex
+	lastGatewaySuccess     *time.Time
+	lastGatewayError       string
+	lastGatewayErrorTime   *time.Time
 }
 
 func NewHomeAssistanceMqttClient(ctx context.Context, log *logrus.Logger, localMac [6]byte, deviceMac [6]byte, deviceUsername string, devicePassword string, host string, port int, token uint32, lastLoginTime time.Time, mqttServerName string, mqttClientId string,
 	mqttServerPort int, mqttServerTls bool, mqttServerTlsValidaton bool, mqttBaseTopic string,
-	mqttDeviceName string, mqttUserName string, mqttPassword string, mqttTelePeriod time.Duration, mqttTelePeriodFast time.Duration, devicePorts []byte, doorStatusSupported bool, autoTokenRefresh bool) (*HomeAssistanceMqttClient, error) {
+	mqttDeviceName string, mqttUserName string, mqttPassword string, mqttTelePeriod time.Duration, mqttTelePeriodFast time.Duration, devicePorts []byte, doorStatusSupported bool, autoTokenRefresh bool, healthServerAddr string) (*HomeAssistanceMqttClient, error) {
 
 	ha := &HomeAssistanceMqttClient{
 		ctx:                    ctx,
@@ -81,6 +90,8 @@ func NewHomeAssistanceMqttClient(ctx context.Context, log *logrus.Logger, localM
 		log:                    log,
 		requestFastUpdate:      time.UnixMicro(0), // initial value must be in the past
 		doorStatusSupported:    doorStatusSupported,
+		healthServerAddr:       healthServerAddr,
+		startTime:              time.Now(),
 	}
 
 	return ha, nil
@@ -140,7 +151,7 @@ func (ha *HomeAssistanceMqttClient) connectHandler(client mqtt.Client) {
 	ha.log.Infof("Connected to MQTT broker")
 
 	// Subscribe to home assistant's status topic (get notification when HA restarts)
-	ha.mqttClient.Subscribe(utils.HomeAssistantStatusTopic, 0, ha.homeAssistantStatusMessagePubHandler)
+	ha.mqttClient.Subscribe(HomeAssistantStatusTopic, 0, ha.homeAssistantStatusMessagePubHandler)
 
 	err := ha.subscribePositionTopicsForAllDevicePorts()
 	if err != nil {
@@ -222,6 +233,12 @@ func (ha *HomeAssistanceMqttClient) Start() error {
 		*/
 	}()
 
+	// Start REST health check server
+	if err := ha.StartRestServer(); err != nil {
+		return fmt.Errorf("failed to start REST server: %w", err)
+	}
+	defer ha.StopRestServer()
+
 	//mockDoor.StartTicker()
 
 	if ha.mqttTelePeriod < MinTelePeriod { // ensure minimum tele period to avoid flooding the Hormann gateway
@@ -232,6 +249,15 @@ func (ha *HomeAssistanceMqttClient) Start() error {
 	if ha.mqttTelePeriodFast < MinTelePeriod { // ensure minimum tele period to avoid flooding the Hormann gateway
 		ha.mqttTelePeriodFast = MinTelePeriod
 		ha.log.Warnf("Tele period when door might be moving is too small. Set to %v", ha.mqttTelePeriodFast)
+	}
+
+	// Initial door status check so health and MQTT status are available immediately
+	if ha.doorStatusSupported {
+		for _, devicePort := range ha.devicePorts {
+			if err := ha.doorStatus(devicePort); err != nil {
+				ha.log.Warnf("initial door status check failed for port %d: %v", devicePort, err)
+			}
+		}
 	}
 
 	ticker := time.NewTicker(ha.mqttTelePeriod)
@@ -293,8 +319,10 @@ func (ha *HomeAssistanceMqttClient) doorStatus(devicePort byte) error {
 	endTs := time.Now()
 	ha.log.Debugf("Get door status took %v", endTs.Sub(startTs))
 	if err != nil {
+		ha.RecordGatewayError(err)
 		return fmt.Errorf("failed to get door status. %v", err)
 	}
+	ha.RecordGatewaySuccess()
 
 	// Check if door is in motion
 	if direction == utils.OPENING || direction == utils.CLOSING {

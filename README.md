@@ -87,6 +87,7 @@ mqtttls: true
 mqttusername: ADD-YOUR-MQTT-USERNAME
 password: ADD-YOUR-PASSWORD
 port: 4000
+healthserver: ":8080"
 token: 0
 username: app
 ```
@@ -128,6 +129,62 @@ entities:
     row: true
 ```
 
+### REST Health Check API
+When running the `ha` command, an HTTP REST interface is exposed (default `:8080`, configurable via `--healthServer` flag, `healthserver` in `config.yaml`, or `HALSECUR_HEALTHSERVER` environment variable).
+
+You can query the `/health` endpoint to monitor whether the application is functioning properly:
+
+```bash
+$ curl -i http://localhost:8080/health
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "status": "ok",
+  "healthy": true,
+  "time": "2026-11-29T17:00:00Z",
+  "uptime": "2m30s",
+  "version": "v...",
+  "mqtt": {
+    "connected": true,
+    "server": "mqtt.example.com:1883",
+    "client_id": "clientId_5410ec8528bb"
+  },
+  "gateway": {
+    "healthy": true,
+    "host": "192.168.3.232:4000",
+    "door_status_supported": true,
+    "last_successful_contact": "2026-11-29T16:59:55Z"
+  }
+}
+```
+
+If the MQTT connection is lost or communication with the BiSecur Gateway fails, the endpoint responds with HTTP `503 Service Unavailable`:
+
+```bash
+HTTP/1.1 503 Service Unavailable
+Content-Type: application/json; charset=utf-8
+
+{
+  "status": "unhealthy",
+  "healthy": false,
+  "time": "2026-11-29T17:00:00Z",
+  "uptime": "5m12s",
+  "mqtt": {
+    "connected": false,
+    "server": "mqtt.example.com:1883",
+    "client_id": "clientId_5410ec8528bb",
+    "error": "not connected to MQTT broker"
+  },
+  "gateway": {
+    "healthy": false,
+    "host": "192.168.3.232:4000",
+    "door_status_supported": true,
+    "last_error": "failed to get door status: timeout"
+  }
+}
+```
+
 ### Run in Docker with Docker Compose
 If you want to run this application in Docker, you can use the following `docker-compose.yaml` file.
 
@@ -137,6 +194,8 @@ services:
     container_name: halsecure
     image: "ghcr.io/halacs/halsecur:v2"
     command: [ "ha" ]
+    ports:
+      - "8080:8080"
     volumes:
       - ./config.yaml:/config.yaml
     restart: unless-stopped

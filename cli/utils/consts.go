@@ -10,7 +10,7 @@ const (
 	OFFLINE = "offline"
 	UNKNOWN = "unknown"
 
-	HomeAssistantStatusTopic = "homeassistant/status"
-
 	RetryCount = 10
+
+	ConfigFileName = "config.yaml"
 )

@@ -3,6 +3,8 @@ services:
     container_name: halsecure
     image: "ghcr.io/halacs/halsecur:v2"
     command: [ "ha" ]
+    ports:
+      - "8080:8080"
     volumes:
       - ./config.yaml:/config.yaml
     restart: unless-stopped

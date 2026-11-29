@@ -19,10 +19,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-const (
-	configFileName = "config.yaml"
-)
-
 func getIntSlice(key string) []int {
 	raw := viper.Get(key)
 
@@ -57,6 +53,7 @@ func init() {
 		mqttTelePeriodFast     time.Duration
 		devicePorts            []int
 		doorStatusSupported    bool
+		healthServerAddr       string
 	)
 
 	haCmd := &cobra.Command{
@@ -90,6 +87,7 @@ func init() {
 			mqttTelePeriodFast = viper.GetDuration(ArgMqttTelePeriodFastName)
 			devicePorts = getIntSlice(ArgDevicePortsName)
 			doorStatusSupported = viper.GetBool(ArgDoorStatusSupported)
+			healthServerAddr = viper.GetString(ArgHealthServer)
 
 			autoTokenRefresh := viper.GetBool(ArgNameAutoLogin)
 			if !autoTokenRefresh {
@@ -118,9 +116,9 @@ func init() {
 				viper.Set(ArgNameToken, newToken)
 				viper.Set(ArgNameLastLoginTimeStamp, newTs.UnixMicro())
 
-				_, err := os.Stat(configFileName)
+				_, err := os.Stat(utils.ConfigFileName)
 				if os.IsNotExist(err) {
-					err = viper.WriteConfigAs(configFileName)
+					err = viper.WriteConfigAs(utils.ConfigFileName)
 				} else {
 					err = viper.WriteConfig()
 				}
@@ -136,7 +134,7 @@ func init() {
 				ctx, cli.Log, localMac, mac, username, password, host, port, token, lastLoginTimeDt,
 				mqttServerName, mqttClientId, mqttServerPort, mqttServerTls, mqttServerTlsValidaton,
 				mqttBaseTopic, mqttDeviceName, mqttUserName, mqttPassword, mqttTelePeriod, mqttTelePeriodFast,
-				utils.IntArrayToByteArray(devicePorts), doorStatusSupported, autoTokenRefresh,
+				utils.IntArrayToByteArray(devicePorts), doorStatusSupported, autoTokenRefresh, healthServerAddr,
 			)
 			if err != nil {
 				cli.Log.Fatalf("%v", err)
@@ -167,6 +165,7 @@ func init() {
 	haCmd.Flags().DurationVarP(&mqttTelePeriodFast, ArgMqttTelePeriodFastName, "f", 5*time.Second, "Frequency of device state publish when door might be moving")
 	haCmd.Flags().IntSliceVar(&devicePorts, ArgDevicePortsName, []int{}, "Port numbers of the doors")
 	haCmd.Flags().BoolVar(&doorStatusSupported, ArgDoorStatusSupported, true, "Whether the controlled door supports door status (opening state) or not")
+	haCmd.Flags().StringVar(&healthServerAddr, ArgHealthServer, ":8080", "Health check REST server listen address (e.g. :8080 or 0.0.0.0:8080, empty to disable)")
 	flag.Parse()
 	err := viper.BindPFlags(haCmd.Flags())
 	if err != nil {
@@ -178,5 +177,4 @@ func init() {
 	viper.SetEnvPrefix("HALSECUR")
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	viper.AutomaticEnv()
-
 }

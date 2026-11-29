@@ -27,6 +27,7 @@ const (
 	HomeAssistantCmdName           = "ha"
 	ArgDoorStatusSupported         = "doorStatusSupported"
 	ArgDevicePortsName             = "devicePorts"
+	ArgHealthServer                = "healthServer"
 	PortsCmdName                   = "ports"
 	PortsAddCmdName                = "add"
 	UsersAddCmdName                = "add"

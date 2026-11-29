@@ -6,6 +6,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [v2.5.0]
+
+### Added
+- Health check capability
+
 ## [v2.4.0]
 
 ### Fixed
